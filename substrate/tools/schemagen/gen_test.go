@@ -72,6 +72,7 @@ func TestExamplesConformToTheSchemas(t *testing.T) {
 		{"scenario", ex("replay-binding.yaml")},
 		{"deployment", ex("deployment.yaml")},
 		{"deployment", ex("deployment-disaggregated.yaml")},
+		{"version", ex("version.json")},
 	}
 	for _, c := range cases {
 		t.Run(filepath.Base(c.path), func(t *testing.T) {

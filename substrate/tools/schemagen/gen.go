@@ -22,6 +22,7 @@ import (
 	"github.com/inference-sim/inference-sim/substrate/contracts/spec/result"
 	"github.com/inference-sim/inference-sim/substrate/contracts/spec/scenario"
 	"github.com/inference-sim/inference-sim/substrate/contracts/spec/trace"
+	"github.com/inference-sim/inference-sim/substrate/contracts/spec/version"
 	"github.com/inference-sim/inference-sim/substrate/contracts/spec/workload"
 )
 
@@ -60,6 +61,8 @@ var documents = []document{
 	{name: "trace", file: "trace.schema.json", root: reflect.TypeOf(trace.Header{}),
 		extra:       []reflect.Type{reflect.TypeOf(trace.Record{})},
 		description: "A BLIS trace header. The data CSV's row is defined as $defs.Record; its columns are the record's keys."},
+	{name: "version", file: "version.schema.json", root: reflect.TypeOf(version.Document{}),
+		description: "The document blis version --json writes: a build's identity, the engines it runs with each one's pins and roles, and the router fork it hosts."},
 }
 
 // special are types whose wire form is not their Go structure: each has its own
