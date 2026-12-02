@@ -73,6 +73,7 @@ func TestExamplesConformToTheSchemas(t *testing.T) {
 		{"deployment", ex("deployment.yaml")},
 		{"deployment", ex("deployment-disaggregated.yaml")},
 		{"version", ex("version.json")},
+		{"catalog-list", ex("catalog-list.json")},
 	}
 	for _, c := range cases {
 		t.Run(filepath.Base(c.path), func(t *testing.T) {
@@ -97,6 +98,25 @@ func TestSchemaRefusesASeventhFate(t *testing.T) {
 	rows[0].(map[string]any)["fate"] = "length_capped"
 	if errs := conform(s, s, doc, ""); len(errs) == 0 {
 		t.Error("the result schema accepted a fate outside design §8.7")
+	}
+}
+
+// TestSchemaStatesAnUnstatedPackagingCount: a null count is a stated fact (the entry leaves it
+// to the scenario), and a count is an integer, so a copy stating a string is refused.
+func TestSchemaStatesAnUnstatedPackagingCount(t *testing.T) {
+	s := loadSchema(t, "catalog-list")
+	doc := loadDoc(t, filepath.Join(root, "contracts", "testdata", "examples", "catalog-list.json"))
+	packaging := doc.(map[string]any)["chips"].([]any)[0].(map[string]any)["packaging"].(map[string]any)
+	if errs := conform(s, s, doc, ""); len(errs) > 0 {
+		t.Fatalf("the example's null count is refused:\n%s", strings.Join(errs, "\n"))
+	}
+	packaging["gpus_per_node"] = "8"
+	if errs := conform(s, s, doc, ""); len(errs) == 0 {
+		t.Error("the catalog-list schema accepted a string packaging count")
+	}
+	packaging["gpus_per_node"] = float64(8)
+	if errs := conform(s, s, doc, ""); len(errs) > 0 {
+		t.Errorf("a stated count is refused:\n%s", strings.Join(errs, "\n"))
 	}
 }
 
@@ -175,6 +195,18 @@ func conform(rootSchema, s map[string]any, v any, at string) []string {
 			fail("matches %d alternatives of oneOf", n)
 		}
 	}
+	if alts, ok := s["anyOf"].([]any); ok {
+		n := 0
+		for _, alt := range alts {
+			if len(conform(rootSchema, alt.(map[string]any), v, at)) == 0 {
+				n++
+			}
+		}
+		if n == 0 {
+			fail("matches none of %d alternatives of anyOf", len(alts))
+		}
+		return errs
+	}
 	switch s["type"] {
 	case "object":
 		m, ok := v.(map[string]any)
@@ -246,6 +278,10 @@ func conform(rootSchema, s map[string]any, v any, at string) []string {
 	case "boolean":
 		if _, ok := v.(bool); !ok {
 			fail("is not a boolean")
+		}
+	case "null":
+		if v != nil {
+			fail("is not null")
 		}
 	}
 	return errs
