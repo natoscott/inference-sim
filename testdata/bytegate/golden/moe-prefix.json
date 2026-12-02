@@ -10,8 +10,8 @@
   "data": {
     "catalog": {
       "source": "path",
-      "hash": "8aaecf7d8c20d8f3eb1a4d815bcc36f628226b46f0ec6ae9b1399452a17f81dc",
-      "combined_hash": "8aaecf7d8c20d8f3eb1a4d815bcc36f628226b46f0ec6ae9b1399452a17f81dc"
+      "hash": "f4c574ad2a0afef695a66a47e7ebd1b88e9153ec6255f3055706aed5542334ea",
+      "combined_hash": "f4c574ad2a0afef695a66a47e7ebd1b88e9153ec6255f3055706aed5542334ea"
     },
     "registry": {
       "source": "path",
@@ -2993,11 +2993,8 @@
           }
         ],
         "memory": {
-          "aggregate_blocks": 268883,
           "block_size_tokens": 16,
           "cuda_graph_in_budget": true,
-          "data_parallel": 1,
-          "engine": "vllm",
           "gpus_per_replica": 2,
           "kv_blocks": 268883,
           "kv_bytes_per_block": 147456,
@@ -3013,7 +3010,6 @@
             "kv_pool_bytes": 39648582364,
             "lora_reserved_bytes": 0,
             "non_torch_in_budget_bytes": 0,
-            "slack_bytes": 0,
             "weights_bytes": 36847044864
           },
           "per_replica": {
@@ -3027,7 +3023,6 @@
             "kv_pool_bytes": 79297164728,
             "lora_reserved_bytes": 0,
             "non_torch_in_budget_bytes": 0,
-            "slack_bytes": 0,
             "weights_bytes": 73694089728
           }
         },
