@@ -230,7 +230,7 @@ func TestCatalogListStatesChipProvenance(t *testing.T) {
 // omission as unavailable rather than as a zero-watt part. A field_provenance entry naming the
 // catalog's TDPWatts is rekeyed like every other fact, so a client can read its source.
 func TestCatalogChipReportsStatedBoardPower(t *testing.T) {
-	stated := catalogChip{Name: "h200", chipFacts: chipFactsOf(&hardware.Chip{
+	stated := catalogChip{Name: "h200", ChipFacts: chipFactsOf(&hardware.Chip{
 		Name: "h200", TDPWatts: 700,
 		FieldProvenance: map[string]string{"TDPWatts": "vendor_spec"},
 	})}
@@ -254,7 +254,7 @@ func TestCatalogChipReportsStatedBoardPower(t *testing.T) {
 		t.Errorf("field_provenance is keyed by the catalog's field names: %v", prov)
 	}
 
-	unstated, err := json.Marshal(catalogChip{Name: "x", chipFacts: chipFactsOf(&hardware.Chip{Name: "x"})})
+	unstated, err := json.Marshal(catalogChip{Name: "x", ChipFacts: chipFactsOf(&hardware.Chip{Name: "x"})})
 	if err != nil {
 		t.Fatalf("marshalling a chip: %v", err)
 	}
