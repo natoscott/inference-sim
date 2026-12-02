@@ -42,19 +42,22 @@ func llmdCommit() string {
 	return ""
 }
 
-// engineReport is one engine kind as this build runs it: the release whose serving behaviour it
-// models, the upstream tree its rules were ported from, and the deployment roles it can run.
+// engineReport is one engine kind as this build runs it: the engine's own upstream release and
+// commit, the release whose engine behaviour the cost model runs (the same pair when the engine's
+// rules encode its own release), and the deployment roles the engine can run.
 type engineReport struct {
 	Kind string `json:"kind"`
-	// ModeledVersion is the upstream release whose serving behaviour this build prices.
-	ModeledVersion string `json:"modeled_version"`
-	// ModeledCommit is the full commit ModeledVersion names.
-	ModeledCommit string `json:"modeled_commit"`
-	// BuildVersion is the upstream tree the engine's rules were ported from. Provenance only:
-	// it is not the release a price is reported against.
-	BuildVersion string `json:"build_version"`
-	// BuildCommit is the full commit BuildVersion names.
-	BuildCommit string `json:"build_commit"`
+	// Version is the upstream release this build runs for Kind, and Commit the commit it names:
+	// the pair stack.json records and every Result's engine record states. The engine's rules
+	// were ported from this tree.
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+	// KernelBehaviourVersion is the release whose engine behaviour this build runs for Kind, and
+	// KernelBehaviourCommit the commit it names. An engine whose rules encode its own release
+	// reports the same pair as Version and Commit; one whose cost model runs a different release
+	// names that release.
+	KernelBehaviourVersion string `json:"kernel_behaviour_version"`
+	KernelBehaviourCommit  string `json:"kernel_behaviour_commit"`
 	// Roles are the deployment roles this build can run the kind in: a colocated pool, or one
 	// side of a prefill/decode deployment.
 	Roles []deployment.Role `json:"roles"`
@@ -83,17 +86,19 @@ var versionJSON bool
 
 var versionCmd = &cobra.Command{
 	Use:   "version",
-	Short: "Print the commits this build runs and the release each engine models",
+	Short: "Print the commits this build runs and each engine's pins and roles",
 	Long: "Print the simulator build, the substrate, the llm-d commit the router is based on, and, " +
-		"for every engine kind, the upstream release whose serving behaviour this build prices " +
-		"beside the upstream tree its rules were ported from and the deployment roles it can run. " +
-		"A scenario states none of them: the build fixes them (stack.json) and every Result records " +
-		"them (LIF-6). The two releases are different facts: the modelled release is the one a " +
-		"benchmarked figure is comparable with and the one a Result's kernel assumptions cite; the " +
-		"rules tree is provenance and may be a commit with no release tag. A user who needs another " +
-		"upstream commit uses the inference-sim release that runs it. With --json the output is " +
-		"{\"inference_sim\", \"substrate\", \"engines\": [...], \"llm_d\"}, with one engine record " +
-		"per kind, sorted by kind.",
+		"for every engine kind, the engine's own version and commit beside the release whose engine " +
+		"behaviour this build runs and the deployment roles it can run. An engine's version and " +
+		"commit are the pair stack.json records and every Result's engine record states (LIF-6); " +
+		"the kernel-behaviour pin is the cost model's own where it differs from the engine's tree, " +
+		"and an engine whose rules encode its own release reports both pairs equal. A scenario " +
+		"states none of them: the build fixes them. A user who needs another upstream commit uses " +
+		"the inference-sim release that runs it. With --json the output is " +
+		"{\"inference_sim\", \"substrate\", \"engines\": [{\"kind\", \"version\", \"commit\", " +
+		"\"kernel_behaviour_version\", \"kernel_behaviour_commit\", \"roles\"}], \"llm_d\"}, with " +
+		"one engine record per kind, sorted by kind. The JSON shape is not a published contract " +
+		"until a SUB-19 schema under substrate/contracts/spec defines it.",
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, _ []string) error {
@@ -124,9 +129,10 @@ func versionDocumentOf(rev result.Revisions, engines []engineReport) versionDocu
 	return out
 }
 
-// printVersion writes the text form. Each engine line keeps the `engine <kind> <release> <commit>`
-// shape and appends the rules tree and roles in parentheses, so a caller that reads the release
-// positionally still finds it there.
+// printVersion writes the text form. Each engine line keeps the `engine <kind> <version> <commit>`
+// shape, with the engine's own pin in the positional columns, and appends the kernel-behaviour
+// pin and roles in parentheses, so a caller that reads the release positionally reads the same
+// pair a Result's engine record states.
 func printVersion(w io.Writer, rev result.Revisions, engines []engineReport) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "inference-sim %s\n", rev.Simulator)
@@ -136,8 +142,8 @@ func printVersion(w io.Writer, rev result.Revisions, engines []engineReport) err
 		for i, r := range e.Roles {
 			roles[i] = string(r)
 		}
-		fmt.Fprintf(&b, "engine %s %s %s (rules from %s %s; roles %s)\n",
-			e.Kind, e.ModeledVersion, e.ModeledCommit, e.BuildVersion, e.BuildCommit,
+		fmt.Fprintf(&b, "engine %s %s %s (kernel behaviour %s %s; roles %s)\n",
+			e.Kind, e.Version, e.Commit, e.KernelBehaviourVersion, e.KernelBehaviourCommit,
 			strings.Join(roles, ","))
 	}
 	router := rev.Router

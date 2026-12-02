@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/inference-sim/inference-sim/substrate/contracts/spec/deployment"
+	"github.com/inference-sim/inference-sim/engines/sglang/sglangengine"
+	coreengine "github.com/inference-sim/inference-sim/engines/vllm/vllmengine"
 	latencykernel "github.com/inference-sim/inference-sim/substrate/kernel"
 )
 
@@ -58,8 +59,8 @@ func TestVersionCommandPrintsTheCommitsTheBuildRuns(t *testing.T) {
 	withBundledStack(t)
 	out := runVersion(t, false)
 	for _, e := range engineModels() {
-		want := "engine " + e.Kind + " " + e.ModeledVersion + " " + e.ModeledCommit +
-			" (rules from " + e.BuildVersion + " " + e.BuildCommit + "; roles "
+		want := "engine " + e.Kind + " " + e.Version + " " + e.Commit +
+			" (kernel behaviour " + e.KernelBehaviourVersion + " " + e.KernelBehaviourCommit + "; roles "
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
@@ -70,10 +71,10 @@ func TestVersionCommandPrintsTheCommitsTheBuildRuns(t *testing.T) {
 	}
 }
 
-// `blis version` reports every kind this build runs, the release each models, and the upstream
-// tree its rules came from (LIF-6). The modelled release is the one a price belongs to; the tree
-// is provenance and may be a commit with no tag, so the two are not interchangeable.
-func TestVersionJSONReportsTheReleaseEachKindModels(t *testing.T) {
+// `blis version` reports every kind this build runs, the engine's own pin, the kernel-behaviour
+// pin and the roles the engine declares (LIF-6). The engine's pin is the one a Result records; the
+// kernel's may be older and is not interchangeable with it.
+func TestVersionJSONReportsEachEnginesPinsAndRoles(t *testing.T) {
 	withBundledStack(t)
 	var doc versionDocument
 	if err := json.Unmarshal([]byte(runVersion(t, true)), &doc); err != nil {
@@ -95,51 +96,51 @@ func TestVersionJSONReportsTheReleaseEachKindModels(t *testing.T) {
 	if !ok {
 		t.Fatalf("no vLLM record: %+v", doc.Engines)
 	}
-	// The kernel's behaviour release is what a Result's assumptions cite, so it is what the
-	// report must name: a user matches benchmarked figures to it.
-	if vllm.ModeledVersion != latencykernel.EngineBehaviourVersion ||
-		vllm.ModeledCommit != latencykernel.EngineBehaviourCommit {
-		t.Errorf("vLLM models %s (%s), want the kernel's behaviour release %s (%s)",
-			vllm.ModeledVersion, vllm.ModeledCommit,
+	// The engine's own pin is the pair stack.json and a Result's engine record state, so it must
+	// be the build's upstream, not the kernel's older behaviour pin.
+	if b := built[engineKindVLLM]; vllm.Version != b.Version || vllm.Commit != b.Commit {
+		t.Errorf("vLLM version/commit = %s (%s), want the build's upstream %s (%s)",
+			vllm.Version, vllm.Commit, b.Version, b.Commit)
+	}
+	if vllm.KernelBehaviourVersion != latencykernel.EngineBehaviourVersion ||
+		vllm.KernelBehaviourCommit != latencykernel.EngineBehaviourCommit {
+		t.Errorf("vLLM kernel behaviour = %s (%s), want %s (%s)",
+			vllm.KernelBehaviourVersion, vllm.KernelBehaviourCommit,
 			latencykernel.EngineBehaviourVersion, latencykernel.EngineBehaviourCommit)
 	}
-	if b := built[engineKindVLLM]; vllm.BuildVersion != b.Version || vllm.BuildCommit != b.Commit {
-		t.Errorf("vLLM rules came from %s (%s), want the build's upstream %s (%s)",
-			vllm.BuildVersion, vllm.BuildCommit, b.Version, b.Commit)
+	if vllm.Version == "" || vllm.Commit == "" ||
+		vllm.KernelBehaviourVersion == "" || vllm.KernelBehaviourCommit == "" {
+		t.Errorf("the vLLM record leaves a pin unreported: %+v", vllm)
 	}
-	if vllm.ModeledVersion == "" || vllm.ModeledCommit == "" {
-		t.Errorf("the vLLM record leaves the modelled release unreported: %+v", vllm)
+	// Non-vacuity: the build's engine pin is not the kernel's behaviour pin, so a report that
+	// printed one for the other would be caught above.
+	if vllm.Version == vllm.KernelBehaviourVersion {
+		t.Errorf("this build's engine pin and the kernel's behaviour pin are both %q: the record "+
+			"cannot show the two are reported separately", vllm.Version)
 	}
-	// Non-vacuity: the build's engine snapshot is not the release the engine models, so a
-	// report that printed one for the other would be caught above.
-	if vllm.ModeledVersion == vllm.BuildVersion {
-		t.Errorf("this build's modelled release and its engine snapshot are both %q: the record "+
-			"cannot show the two are reported separately", vllm.ModeledVersion)
-	}
-	if want := []deployment.Role{deployment.RoleColocated, deployment.RolePrefill, deployment.RoleDecode}; !reflect.DeepEqual(vllm.Roles, want) {
-		t.Errorf("vLLM roles = %v, want %v", vllm.Roles, want)
+	if want := coreengine.Roles(); !reflect.DeepEqual(vllm.Roles, want) {
+		t.Errorf("vLLM roles = %v, want the engine's declaration %v", vllm.Roles, want)
 	}
 
 	sglang, ok := got[engineKindSGLang]
 	if !ok {
 		t.Fatalf("no SGLang record: %+v", doc.Engines)
 	}
-	// SGLang has one upstream release, so its modelled release is the tree it ports; the
-	// record must still report both members and both commits.
-	if b := built[engineKindSGLang]; sglang.ModeledVersion != b.Version ||
-		sglang.ModeledCommit != b.Commit || sglang.BuildVersion != b.Version ||
-		sglang.BuildCommit != b.Commit {
+	// SGLang's rules encode its own release, so both pairs name it.
+	if b := built[engineKindSGLang]; sglang.Version != b.Version ||
+		sglang.Commit != b.Commit || sglang.KernelBehaviourVersion != b.Version ||
+		sglang.KernelBehaviourCommit != b.Commit {
 		t.Errorf("SGLang record %+v does not name the one release the build runs (%s, %s)",
 			sglang, b.Version, b.Commit)
 	}
-	// The engine refuses prefill/decode disaggregation (inference-sim/inference-sim#2351), so a
-	// report naming a P/D role would offer a mode the build cannot run.
-	if want := []deployment.Role{deployment.RoleColocated}; !reflect.DeepEqual(sglang.Roles, want) {
-		t.Errorf("SGLang roles = %v, want %v: the engine models no disaggregated pool", sglang.Roles, want)
+	// The roles are the engine's declaration, not a list held in cmd.
+	if want := sglangengine.Roles(); !reflect.DeepEqual(sglang.Roles, want) {
+		t.Errorf("SGLang roles = %v, want the engine's declaration %v", sglang.Roles, want)
 	}
 
 	for _, m := range doc.Engines {
-		if m.Kind == "" || m.ModeledVersion == "" || m.ModeledCommit == "" || len(m.Roles) == 0 {
+		if m.Kind == "" || m.Version == "" || m.Commit == "" ||
+			m.KernelBehaviourVersion == "" || m.KernelBehaviourCommit == "" || len(m.Roles) == 0 {
 			t.Errorf("record %+v leaves a field a caller needs empty", m)
 		}
 		for role := range m.Roles {
@@ -170,14 +171,15 @@ func TestVersionJSONOmitsLLMDWithoutAStack(t *testing.T) {
 	}
 }
 
-// The text output names the modelled release, the tree the rules came from and the roles.
-func TestVersionTextNamesTheReleaseTheRolesAndTheTree(t *testing.T) {
+// The text output leads with the engine's own pin (the pair a Result records) and puts the
+// kernel-behaviour pin and roles in parentheses.
+func TestVersionTextLeadsWithTheBuildPin(t *testing.T) {
 	withBundledStack(t)
 	out := runVersion(t, false)
 	built := builtEngines()[engineKindVLLM]
 	for _, want := range []string{
-		"engine vllm " + latencykernel.EngineBehaviourVersion + " ",
-		"rules from " + built.Version,
+		"engine vllm " + built.Version + " " + built.Commit +
+			" (kernel behaviour " + latencykernel.EngineBehaviourVersion + " ",
 		"roles colocated,prefill,decode",
 		"engine sglang " + builtEngines()[engineKindSGLang].Version + " ",
 	} {
@@ -185,10 +187,11 @@ func TestVersionTextNamesTheReleaseTheRolesAndTheTree(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	// A caller reading the text must not see the engine snapshot where the modelled release
-	// belongs: the snapshot may be a commit with no release tag.
-	if strings.Contains(out, "engine vllm "+built.Version+" ") {
-		t.Errorf("the text reports the engine snapshot %q as the modelled release:\n%s", built.Version, out)
+	// A caller reading the positional columns must not see the kernel's older behaviour pin
+	// where a Result's engine pin belongs.
+	if strings.Contains(out, "engine vllm "+latencykernel.EngineBehaviourVersion+" ") {
+		t.Errorf("the text reports the kernel behaviour pin %q as the engine's own:\n%s",
+			latencykernel.EngineBehaviourVersion, out)
 	}
 }
 
